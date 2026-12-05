@@ -2,12 +2,49 @@ import { useEditor, EditorContent } from '@tiptap/react';
 import StarterKit from '@tiptap/starter-kit';
 import Link from '@tiptap/extension-link';
 import Placeholder from '@tiptap/extension-placeholder';
+import { Extension } from '@tiptap/core';
+import type { Editor } from '@tiptap/core';
 
 // A real editable-document editor (TipTap/ProseMirror), not a textarea with
 // Markdown-insert buttons; that approach couldn't handle basic things like
 // continuing a bulleted list on Enter, since it had no real concept of
 // "list item" at all, just text with dashes in it. This gives correct list
 // continuation, live formatting, and proper HTML output for free.
+
+// TipTap's default Enter splits the text into a new <p> paragraph, which every
+// mail client renders with extra vertical margin — i.e. a double line break.
+// Email composers should behave like plain text: Enter = one line break.
+// This swaps the two: Enter inserts a hard break (<br>), Shift+Enter starts a
+// new paragraph. Lists, code blocks, blockquotes, and headings keep their
+// normal Enter behaviour (splitting the block) so double-Enter in a blockquote
+// still lifts the cursor out and Enter in a heading doesn't embed <br> in it,
+// and in an empty block Enter falls through to the default too.
+const EnterMakesLineBreaks = Extension.create({
+  name: 'enterMakesLineBreaks',
+  priority: 1000,
+  addKeyboardShortcuts() {
+    const keepDefault = (editor: Editor) =>
+      editor.isActive('bulletList') ||
+      editor.isActive('orderedList') ||
+      editor.isActive('codeBlock') ||
+      editor.isActive('blockquote') ||
+      editor.isActive('heading') ||
+      (editor.state.selection.$from.parent.isTextblock &&
+        editor.state.selection.$from.parent.content.size === 0);
+
+    return {
+      Enter: ({ editor }) => {
+        if (keepDefault(editor)) return false;
+        return editor.commands.setHardBreak();
+      },
+      'Shift-Enter': ({ editor }) => {
+        if (keepDefault(editor)) return false;
+        return editor.commands.splitBlock();
+      },
+    };
+  },
+});
+
 interface RichTextEditorProps {
   placeholder?: string;
   onUpdate: (html: string, text: string) => void;
@@ -45,6 +82,7 @@ export function RichTextEditor({ placeholder, onUpdate, autoFocus }: RichTextEdi
   const editor = useEditor({
     extensions: [
       StarterKit,
+      EnterMakesLineBreaks,
       Link.configure({ openOnClick: false, autolink: true }),
       Placeholder.configure({ placeholder: placeholder ?? '' }),
     ],
