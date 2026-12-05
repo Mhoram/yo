@@ -15,9 +15,10 @@ import type { Editor } from '@tiptap/core';
 // mail client renders with extra vertical margin — i.e. a double line break.
 // Email composers should behave like plain text: Enter = one line break.
 // This swaps the two: Enter inserts a hard break (<br>), Shift+Enter starts a
-// new paragraph. Lists and code blocks keep their normal Enter behaviour, and
-// in an empty block Enter falls through to the default so you can still lift
-// yourself out of a blockquote with Enter on an empty line.
+// new paragraph. Lists, code blocks, blockquotes, and headings keep their
+// normal Enter behaviour (splitting the block) so double-Enter in a blockquote
+// still lifts the cursor out and Enter in a heading doesn't embed <br> in it,
+// and in an empty block Enter falls through to the default too.
 const EnterMakesLineBreaks = Extension.create({
   name: 'enterMakesLineBreaks',
   priority: 1000,
@@ -26,6 +27,8 @@ const EnterMakesLineBreaks = Extension.create({
       editor.isActive('bulletList') ||
       editor.isActive('orderedList') ||
       editor.isActive('codeBlock') ||
+      editor.isActive('blockquote') ||
+      editor.isActive('heading') ||
       (editor.state.selection.$from.parent.isTextblock &&
         editor.state.selection.$from.parent.content.size === 0);
 
