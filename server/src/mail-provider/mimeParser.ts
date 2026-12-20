@@ -74,7 +74,23 @@ function walkParts(part: gmail_v1.Schema$MessagePart | undefined, result: WalkRe
     });
   }
 
-  if (part.filename && part.filename.length > 0 && part.body?.attachmentId) {
+  // Only text/plain or text/html parts can be the message body. Outlook/Exchange
+  // name their body parts (`Content-Disposition: inline; filename="body.html"`),
+  // so a body-typed part with a filename is still a body — unless it is
+  // explicitly attached, or its body slot is already taken (a second, named
+  // text/html part is a file, not the body). Everything else with a filename
+  // (text/csv, text/calendar, text/xml, .txt files attached with no
+  // Content-Disposition header at all, …) is an attachment; treating those as
+  // "inline text" would silently drop them, since they are never parsed as a body.
+  const mimeType = part.mimeType ?? '';
+  const disposition = getHeader(part.headers, 'Content-Disposition').toLowerCase();
+  const bodySlotFree = mimeType === 'text/html' ? !result.bodyHtml : !result.bodyText;
+  const isBodyCandidate =
+    (mimeType === 'text/plain' || mimeType === 'text/html') &&
+    !disposition.includes('attachment') &&
+    bodySlotFree;
+
+  if (part.filename && part.filename.length > 0 && part.body?.attachmentId && !isBodyCandidate) {
     result.attachments.push({
       attachmentId: part.body.attachmentId,
       filename: part.filename,
